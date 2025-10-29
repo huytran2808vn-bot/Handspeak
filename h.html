@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <title>HandSpeak (JS, no-cv2) — Ngôn ngữ hình thể → Tiếng Việt</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <!-- ===== Styles ===== -->
+  <style>
+    :root{
+      --bg:#0f1115; --panel:#151923; --ink:#e6e9ef; --muted:#9aa5b1; --acc:#36d399; --ring:#2c3342;
+    }
+    *{box-sizing:border-box}
+    html, body { margin:0; background:var(--bg); color:var(--ink); font-family:system-ui,Segoe UI,Roboto,Helvetica,Arial,sans-serif }
+    a{color:var(--acc); text-decoration:none}
+    main { display:flex; flex-direction:column; gap:18px; padding:18px; max-width:1200px; margin:0 auto; }
+    header{display:flex; gap:16px; align-items:center; justify-content:space-between; flex-wrap:wrap}
+    nav{display:flex; flex-wrap:wrap; gap:8px}
+    nav button{background:#1d2330;border:1px solid var(--ring);color:var(--ink);padding:8px 12px;border-radius:8px;cursor:pointer}
+    nav button.active{border-color:var(--acc); box-shadow:0 0 0 1px var(--acc) inset}
+    section.panel{background:var(--panel); border:1px solid var(--ring); border-radius:12px; padding:16px}
+    h1{margin:0;font-size:22px}
+    h2{margin:0 0 6px 0; font-size:20px}
+    .hint{color:var(--muted); font-size:14px}
+    .kbd{font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background:#1e2637; border:1px solid #2a3346; padding:2px 6px; border-radius:6px}
+    .two-col{display:grid; grid-template-columns:1fr 1fr; gap:16px}
+    @media (max-width: 900px){ .two-col{grid-template-columns:1fr} }
+    img.round{border-radius:10px; border:1px solid var(--ring); width:100%; height:auto}
+
+    /* Learn cards */
+    .grid{display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:12px}
+    .card{background:#101521;border:1px solid var(--ring); border-radius:10px; padding:12px}
+    .card h4{margin:6px 0 4px 0}
+    .card .badge{display:inline-block; padding:2px 8px; border-radius:999px; background:#1e2637; border:1px solid var(--ring); font-size:12px; margin:2px 6px 2px 0}
+
+    /* Stage (Practice) */
+    #stage { position:relative; width: min(96vw, 960px); aspect-ratio: 16/9; background:#000; border-radius:12px; overflow:hidden; box-shadow:0 0 0 1px var(--ring) inset; margin:10px 0 }
+    #stage video, #stage canvas { position:absolute; inset:0; width:100%; height:100%; }
+    #banner { position:absolute; left:12px; top:12px; padding:8px 12px; background:rgba(0,0,0,.6); border-radius:10px; font-weight:600; backdrop-filter: blur(6px) }
+
+    #controls { display:flex; flex-wrap:wrap; align-items:center; gap:12px; }
+    #controls .group{display:flex; align-items:center; gap:8px}
+    #vol-val{ color:var(--muted); min-width:46px; text-align:right }
+    input[type=range]{ width:180px }
+    button, label { background:#1d2330; border:1px solid var(--ring); color:var(--ink); padding:8px 12px; border-radius:8px; cursor:pointer }
+    button:hover{ border-color:#3b4358 }
+    /* Switch */
+    .switch{position:relative;display:inline-block;width:44px;height:24px}
+    .switch input{opacity:0;width:0;height:0}
+    .slider{position:absolute;cursor:pointer;top:0;left:0;right:0;bottom:0;background:#394050;transition:.2s;border-radius:999px}
+    .slider:before{position:absolute;content:"";height:18px;width:18px;left:3px;top:3px;background:white;transition:.2s;border-radius:50%}
+    .switch input:checked + .slider{background:var(--acc)}
+    .switch input:checked + .slider:before{transform:translateX(20px)}
+  </style>
+
+  <!-- ===== MediaPipe (Hands) ===== -->
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.min.js"></script>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1>🖐️ HandSpeak – Ngôn ngữ hình thể → Giọng nói</h1>
+      <div class="hint">Chạy trên trình duyệt: Camera ➜ MediaPipe Hands ➜ Văn bản ➜ Giọng nói (Web Speech). <span class="kbd">no-cv2</span></div>
+    </div>
+    <nav>
+      <button data-tab="intro" class="active">Giới thiệu</button>
+      <button data-tab="learn">Học & Tra cứu</button>
+      <button data-tab="practice">Thực hành</button>
+      <button data-tab="impact">Ý nghĩa</button>
+    </nav>
+  </header>
+
+  <!-- ===== 1) Giới thiệu ===== -->
+  <section class="panel" id="tab-intro">
+    <div class="two-col">
+      <div>
+        <h2>1) Giới thiệu</h2>
+        <p>HandSpeak là demo chuyển <b>cử chỉ tay</b> thành <b>văn bản & giọng nói tiếng Việt</b>.</p>
+        <ul>
+          <li>Nhận diện tay theo thời gian thực (MediaPipe Hands).</li>
+          <li>Phân loại 9 cử chỉ: 👋 WAVE · ✋ OPEN/STOP · 👍 THUMBS_UP · 👌 OK · ✌️ VICTORY · 👊 FIST · 👉 POINT · 🤙 SHAKA.</li>
+          <li>TTS bằng Web Speech API, có bật/tắt & tăng/giảm âm lượng, lưu log CSV.</li>
+        </ul>
+        <div class="hint">Chạy tốt trên <b>https</b> hoặc <code>http://localhost</code>. Nếu không thấy camera, kiểm tra biểu tượng 🔒 & quyền Camera.</div>
+      </div>
+      <div>
+        <img class="round" src="" alt="Bảng chữ cái bằng tay (tuỳ chọn)" onerror="this.style.display='none'">
+        <div class="hint" style="margin-top:6px">Bạn có thể thay ảnh minh hoạ bảng chữ tay/số của riêng bạn.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== 2) Học & Tra cứu ===== -->
+  <section class="panel" id="tab-learn" hidden>
+    <h2>2) Học & Tra cứu</h2>
+    <p>Phần này giúp người mới làm quen các cử chỉ phổ biến và cách thực hành.</p>
+    <div class="grid">
+      <div class="card">
+        <h4>2.1 Cử chỉ giao tiếp nhanh</h4>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;margin:6px 0">
+          <span class="badge">👋 Xin chào (WAVE)</span>
+          <span class="badge">✋ Chào bạn (OPEN_PALM)</span>
+          <span class="badge">✋ Dừng lại (STOP)</span>
+          <span class="badge">👍 Tốt lắm (THUMBS_UP)</span>
+          <span class="badge">👌 OK</span>
+          <span class="badge">✌️ Tuyệt vời (VICTORY)</span>
+          <span class="badge">👊 Xin lỗi* (FIST)</span>
+          <span class="badge">👉 Ở kia! (POINT)</span>
+          <span class="badge">🤙 Kết nối nhé! (SHAKA)</span>
+        </div>
+        <div class="hint">*Một vài ý nghĩa là “mẹo nhớ” cho demo; chuẩn VSL cần ngữ cảnh/động tác kèm theo.</div>
+      </div>
+
+      <div class="card">
+        <h4>2.2 Mẹo luyện tập</h4>
+        <ul>
+          <li>Nền tương phản, đủ sáng; đưa tay rõ trong khung hình.</li>
+          <li>Giữ cử chỉ 0.5–1 giây để hệ thống nhận ổn định hơn.</li>
+          <li>Bắt đầu với OPEN/WAVE/OK/THUMBS_UP để làm quen.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== 3) Thực hành ===== -->
+  <section class="panel" id="tab-practice" hidden>
+    <h2>3) Thực hành với camera</h2>
+    <div class="hint">Nhấn <b>Bật camera</b> để cấp quyền. Khi nhận cử chỉ, trang sẽ hiển thị câu & đọc tiếng Việt.</div>
+
+    <div style="display:flex;gap:8px;align-items:center;margin:4px 0 10px 0">
+      <button id="btn-permission">🔓 Bật camera</button>
+      <span id="perm-status" class="hint"></span>
+    </div>
+
+    <div id="stage">
+      <video id="video" class="input_video" playsinline autoplay muted></video>
+      <canvas id="canvas" class="output_canvas"></canvas>
+      <div id="banner">Chưa bật camera</div>
+    </div>
+
+    <div id="controls">
+      <div class="group">
+        <label class="switch">
+          <input type="checkbox" id="toggle-audio" checked />
+          <span class="slider"></span>
+        </label>
+        <span>Bật âm thanh</span>
+      </div>
+      <div class="group">
+        <button id="vol-dec" title="Giảm âm lượng">−</button>
+        <input type="range" id="vol" min="0" max="1" step="0.05" value="1">
+        <button id="vol-inc" title="Tăng âm lượng">+</button>
+        <span id="vol-val">100%</span>
+      </div>
+      <div class="group">
+        <button id="btn-test-voice">Test tiếng nói</button>
+        <button id="btn-reset">Reset vẫy tay</button>
+        <button id="btn-download-log">Tải log CSV</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== 4) Ý nghĩa ===== -->
+  <section class="panel" id="tab-impact" hidden>
+    <h2>4) Ý nghĩa & tác động</h2>
+    <p>Giảm rào cản giao tiếp, hỗ trợ giáo dục hòa nhập; có thể mở rộng thành sản phẩm AI trợ năng chạy trên thiết bị phổ thông.</p>
+    <p class="hint">Đây là demo heuristic. Khi có dữ liệu, có thể huấn luyện mô hình riêng để đạt độ chính xác cao hơn.</p>
+  </section>
+</main>
+
+<!-- ===== Logic (Hands + Heuristic + UI) ===== -->
+<script>
+  /* ---------- Tabs ---------- */
+  const tabs = {intro:'tab-intro', learn:'tab-learn', practice:'tab-practice', impact:'tab-impact'};
+  document.querySelectorAll('nav button').forEach(btn=>{
+    btn.onclick = ()=>{
+      document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active', b===btn));
+      const key = btn.dataset.tab;
+      for(const k in tabs){ document.getElementById(tabs[k]).hidden = (k!==key); }
+    };
+  });
+
+  /* ---------- Config / Phrases ---------- */
+  const PHRASE_MAP = {
+    WAVE:"Xin chào!", OPEN_PALM:"Chào bạn!", STOP:"Dừng lại!",
+    THUMBS_UP:"Tốt lắm!", OK:"OK!", VICTORY:"Tuyệt vời!",
+    FIST:"Xin lỗi!", POINT:"Ở kia!", SHAKA:"Kết nối nhé!"
+  };
+  // Ngưỡng/tham số
+  let OK_RATIO_MAX=0.45, V_SEP_MIN=0.12;
+  let WAVE_HIST=20, WAVE_AMP_MIN=0.08, WAVE_SIGN_CHANGES_MIN=5;
+  let SMOOTHER_K=5, SMOOTHER_REQUIRED=3, COOLDOWN_SEC=1.5;
+  let STOP_STABLE_AMP=0.02; // tay mở đứng yên ~ STOP
+
+  /* ---------- UI handles ---------- */
+  const videoEl=document.getElementById('video');
+  const canvasEl=document.getElementById('canvas');
+  const ctx=canvasEl.getContext('2d');
+  const bannerEl=document.getElementById('banner');
+  const btnPerm=document.getElementById('btn-permission');
+  const permStatus=document.getElementById('perm-status');
+
+  const audioToggle=document.getElementById('toggle-audio');
+  const btnReset=document.getElementById('btn-reset');
+  const btnTest=document.getElementById('btn-test-voice');
+  const btnDownload=document.getElementById('btn-download-log');
+
+  const volSlider=document.getElementById('vol');
+  const volVal=document.getElementById('vol-val');
+  const btnDec=document.getElementById('vol-dec');
+  const btnInc=document.getElementById('vol-inc');
+
+  const banner=(t)=> bannerEl.textContent=t;
+  const clamp=(v,a,b)=> Math.max(a, Math.min(b, v));
+
+  /* ---------- State ---------- */
+  const wristTrail=[], centroidHist=[], eventLog=[];
+  let lastPhrase=null, lastTime=0, currentVolume=1.0;
+  let smootherBuf=[]; // cho tay
+  let camUtil=null, hands=null;
+
+  /* ---------- Quyền camera ---------- */
+  async function ensurePermission(){
+    try{
+      permStatus.textContent="Đang yêu cầu quyền camera…";
+      const s=await navigator.mediaDevices.getUserMedia({video:true});
+      s.getTracks().forEach(t=>t.stop());
+      permStatus.textContent="Đã cấp quyền ✔";
+      return true;
+    }catch(err){
+      console.error(err);
+      permStatus.innerHTML='Không truy cập được camera. Mở biểu tượng <b>🔒</b> ➜ Site settings ➜ cho phép <b>Camera</b>. (Cần https/localhost)';
+      return false;
+    }
+  }
+  btnPerm.onclick=async()=>{
+    const ok=await ensurePermission();
+    if(ok) startCamera().catch(e=>{ console.error(e); banner("Không mở được camera"); });
+  };
+
+  /* ---------- Speech ---------- */
+  function applyVolumeUI(){ volVal.textContent = Math.round(currentVolume*100)+"%"; volSlider.value = String(currentVolume); }
+  function speakVI(text){
+    if(!audioToggle.checked) return;
+    try{
+      const u=new SpeechSynthesisUtterance(text);
+      u.lang='vi-VN'; u.volume=currentVolume;
+      speechSynthesis.cancel(); speechSynthesis.speak(u);
+    }catch(e){ console.warn("SpeechSynthesis:",e); }
+  }
+
+  /* ---------- Hình học/heuristic tay ---------- */
+  const dist=(a,b)=>Math.hypot(a.x-b.x, a.y-b.y);
+  const palmRef=(lm)=> dist(lm[0], lm[9]) + 1e-6;
+
+  function fingersUp(lm,handed){
+    const t4=lm[4], t3=lm[3], i8=lm[8], i6=lm[6], m12=lm[12], m10=lm[10], r16=lm[16], r14=lm[14], p20=lm[20], p18=lm[18];
+    const idx=i8.y<i6.y, mid=m12.y<m10.y, ring=r16.y<r14.y, pky=p20.y<p18.y;
+    let th;
+    if(handed==="Right") th=t4.x<t3.x;
+    else if(handed==="Left") th=t4.x>t3.x;
+    else th=t4.y<lm[2].y;
+    return [th,idx,mid,ring,pky];
+  }
+  const isOK =(lm)=> dist(lm[4],lm[8]) / palmRef(lm) < OK_RATIO_MAX;
+  const isVictory=(up,lm)=> (up[1]&&up[2]&&!up[3]&&!up[4]) && (dist(lm[8],lm[12])/palmRef(lm) > V_SEP_MIN);
+  const isOpenPalm =(up)=> up.filter(Boolean).length>=4;
+  const isThumbsUp=(up,lm)=> up[0] && (up.slice(1).filter(Boolean).length<=1) && (lm[4].y < lm[0].y);
+  const isFist =(up)=> up.filter(Boolean).length===0;
+  const isPoint =(up)=> up[1] && !up[0] && !up[2] && !up[3] && !up[4];
+  const isShaka =(up)=> up[0] && up[4] && !up[1] && !up[2] && !up[3];
+
+  function updateMotion(lm,W,H){
+    const cx=lm.reduce((a,p)=>a+p.x,0)/lm.length;
+    centroidHist.push(cx); if(centroidHist.length>WAVE_HIST) centroidHist.shift();
+    const wx=Math.round(lm[0].x*W), wy=Math.round(lm[0].y*H);
+    wristTrail.push([wx,wy]); if(wristTrail.length>WAVE_HIST) wristTrail.shift();
+  }
+  function waveAmp(){
+    if(centroidHist.length<2) return 0;
+    return Math.max(...centroidHist)-Math.min(...centroidHist);
+  }
+  function isWaving(){
+    if(centroidHist.length<8) return false;
+    const diffs=[];
+    for(let i=1;i<centroidHist.length;i++) diffs.push(centroidHist[i]-centroidHist[i-1]);
+    for(let i=0;i<diffs.length;i++) if(Math.abs(diffs[i])<0.004) diffs[i]=0;
+    let changes=0;
+    for(let i=1;i<diffs.length;i++) if(Math.sign(diffs[i])!==Math.sign(diffs[i-1])) changes++;
+    return waveAmp()>=WAVE_AMP_MIN && changes>=WAVE_SIGN_CHANGES_MIN;
+  }
+  const isStableOpenPalm=()=> waveAmp()<STOP_STABLE_AMP;
+
+  function classifyHand(lm,handed){
+    if(isOK(lm)) return "OK";
+    const up=fingersUp(lm,handed);
+    if(isOpenPalm(up) && isWaving()) return "WAVE";
+    if(isOpenPalm(up) && isStableOpenPalm()) return "STOP";
+    if(isThumbsUp(up,lm)) return "THUMBS_UP";
+    if(isOpenPalm(up)) return "OPEN_PALM";
+    if(isVictory(up,lm)) return "VICTORY";
+    if(isFist(up)) return "FIST";
+    if(isPoint(up)) return "POINT";
+    if(isShaka(up)) return "SHAKA";
+    return null;
+  }
+
+  /* ---------- MediaPipe callback ---------- */
+  function onResults(res){
+    const img=res.image;
+    const W=canvasEl.width=img.width;
+    const H=canvasEl.height=img.height;
+
+    ctx.save();
+    ctx.clearRect(0,0,W,H);
+    ctx.drawImage(img,0,0,W,H);
+
+    let phraseToSay=null, decidedLabel=null;
+
+    if(res.multiHandLandmarks && res.multiHandLandmarks.length){
+      for(let i=0;i<res.multiHandLandmarks.length;i++){
+        const lm=res.multiHandLandmarks[i];
+        const handed=(res.multiHandedness && res.multiHandedness[i] && res.multiHandedness[i].label) || "Unknown";
+
+        // vẽ skeleton
+        drawConnectors(ctx,lm,HAND_CONNECTIONS,{color:'#00FF88',lineWidth:3});
+        drawLandmarks(ctx,lm,{color:'#FFFFFF',lineWidth:1});
+
+        updateMotion(lm,W,H);
+        const label=classifyHand(lm,handed);
+
+        // smoothing theo cửa sổ nhỏ
+        smootherBuf.push(label); if(smootherBuf.length>SMOOTHER_K) smootherBuf.shift();
+        if(label && smootherBuf.filter(x=>x===label).length>=SMOOTHER_REQUIRED){
+          const now=performance.now()/1000;
+          const phrase=PHRASE_MAP[label];
+          if(phrase && (phrase!==lastPhrase || (now-lastTime)>COOLDOWN_SEC)){
+            phraseToSay=phrase; decidedLabel=label;
+            lastPhrase=phrase; lastTime=now;
+          }
+        }
+      }
+    }
+
+    // vẽ trail cổ tay
+    if(wristTrail.length>=2){
+      ctx.beginPath();
+      for(let i=0;i<wristTrail.length-1;i++){
+        const [x1,y1]=wristTrail[i], [x2,y2]=wristTrail[i+1];
+        ctx.moveTo(x1,y1); ctx.lineTo(x2,y2);
+      }
+      ctx.strokeStyle='#00FF00'; ctx.lineWidth=2; ctx.stroke();
+    }
+
+    ctx.restore();
+
+    if(phraseToSay){
+      banner(phraseToSay);
+      speakVI(phraseToSay);
+      eventLog.push({ts:new Date().toISOString(), label:decidedLabel||"", phrase:phraseToSay});
+    }
+  }
+
+  /* ---------- Khởi tạo camera + Hands ---------- */
+  async function startCamera(){
+    banner("Đang bật camera…");
+    hands = new Hands({ locateFile:(f)=>`https://cdn.jsdelivr.net/npm/@mediapipe/hands/${f}` });
+    hands.setOptions({ maxNumHands:1, modelComplexity:1, minDetectionConfidence:0.7, minTrackingConfidence:0.5 });
+    hands.onResults(onResults);
+
+    camUtil = new Camera(videoEl, {
+      onFrame: async ()=>{ await hands.send({image: videoEl}); },
+      width: 960, height: 540
+    });
+    await camUtil.start();
+    banner("Sẵn sàng — giơ tay để thử 👋");
+  }
+
+  /* ---------- UI events ---------- */
+  function applyVolumeUI(){ volVal.textContent=Math.round(currentVolume*100)+"%"; volSlider.value=String(currentVolume); }
+  function onVolInput(v){ currentVolume=clamp(parseFloat(v||"1"),0,1); applyVolumeUI(); }
+  volSlider.addEventListener('input', e=> onVolInput(e.target.value));
+  btnDec.addEventListener('click', ()=> onVolInput((currentVolume-0.1).toFixed(2)));
+  btnInc.addEventListener('click', ()=> onVolInput((currentVolume+0.1).toFixed(2)));
+
+  btnReset.onclick = ()=>{ centroidHist.length=0; banner("Đã reset chuyển động"); };
+  btnTest.onclick  = ()=>{ speakVI("Xin chào! Đây là bản kiểm tra âm thanh."); };
+  btnDownload.onclick = ()=>{
+    if(eventLog.length===0){ banner("Chưa có dữ liệu để tải"); return; }
+    const rows=[["timestamp","label","phrase"], ...eventLog.map(r=>[r.ts,r.label,r.phrase])];
+    const csv=rows.map(r=>r.map(x=>`"${String(x).replace(/"/g,'""')}"`).join(",")).join("\n");
+    const url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));
+    const a=document.createElement('a'); a.href=url; a.download="handspeak_log.csv"; a.click(); URL.revokeObjectURL(url);
+  };
+
+  // tự động set tab Practice mở camera nếu muốn:
+  // document.querySelector('button[data-tab="practice"]').click(); btnPerm.click();
+
+  /* ---------- Khởi động ---------- */
+  window.addEventListener('DOMContentLoaded', ()=>{
+    applyVolumeUI();
+    // Không tự mở camera khi chưa có quyền — dùng nút "Bật camera"
+  });
+</script>
+</body>
+</html>
